@@ -448,6 +448,125 @@ st.markdown(
         box-shadow: none !important;
     }
 
+    .upload-status strong {
+        color: #312e81 !important;
+    }
+
+    .document-ready-notice {
+        width: min(780px, calc(100vw - 40px));
+        margin: 0.75rem auto 0.55rem;
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        padding: 0.7rem 0.85rem;
+        border: 1px solid #bbdfc8;
+        border-radius: 12px;
+        background: #edf9f1;
+        color: #14532d !important;
+        box-sizing: border-box;
+    }
+
+    .document-ready-notice .ready-check {
+        display: grid;
+        place-items: center;
+        flex: 0 0 24px;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: #16803c;
+        color: #ffffff !important;
+        font-size: 0.82rem;
+        font-weight: 800;
+    }
+
+    .document-ready-notice strong {
+        color: #14532d !important;
+        font-size: 0.92rem;
+    }
+
+    .uploaded-documents {
+        width: min(780px, calc(100vw - 40px));
+        margin: 0.65rem auto 0.9rem;
+    }
+
+    .uploaded-documents-label {
+        margin: 0 0 0.45rem 0.15rem;
+        color: #6b7280 !important;
+        font-size: 0.78rem;
+        font-weight: 650;
+        letter-spacing: 0.02em;
+    }
+
+    .document-card {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        min-height: 60px;
+        margin-bottom: 0.5rem;
+        padding: 0.65rem 0.75rem;
+        border: 1px solid #dedbd3;
+        border-radius: 14px;
+        background: #ffffff;
+        box-shadow: 0 5px 16px rgba(17, 24, 39, 0.06);
+        box-sizing: border-box;
+    }
+
+    .document-type {
+        display: grid;
+        place-items: center;
+        flex: 0 0 42px;
+        width: 42px;
+        height: 42px;
+        border-radius: 10px;
+        background: #feeceb;
+        color: #b42318 !important;
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+    }
+
+    .document-type.docx {
+        background: #eaf2ff;
+        color: #175cd3 !important;
+    }
+
+    .document-type.txt,
+    .document-type.md {
+        background: #f0f1f3;
+        color: #344054 !important;
+    }
+
+    .document-details {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .document-name {
+        overflow: hidden;
+        color: #111827 !important;
+        font-size: 0.92rem;
+        font-weight: 650;
+        line-height: 1.25;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .document-meta {
+        margin-top: 0.18rem;
+        color: #667085 !important;
+        font-size: 0.76rem;
+    }
+
+    .document-state {
+        flex: 0 0 auto;
+        padding: 0.28rem 0.55rem;
+        border-radius: 999px;
+        background: #e8f7ed;
+        color: #15703a !important;
+        font-size: 0.74rem;
+        font-weight: 700;
+    }
+
     [data-testid="stChatMessage"] {
         background: transparent !important;
     }
@@ -631,6 +750,49 @@ def reset_uploader() -> None:
     st.session_state.upload_key = st.session_state.get("upload_key", 0) + 1
 
 
+def format_file_size(size_bytes: int) -> str:
+    if size_bytes < 1024:
+        return f"{size_bytes} B"
+    if size_bytes < 1024 * 1024:
+        return f"{size_bytes / 1024:.1f} KB"
+    return f"{size_bytes / (1024 * 1024):.1f} MB"
+
+
+def render_uploaded_document_cards(filenames: list[str]) -> None:
+    unique_filenames = list(dict.fromkeys(os.path.basename(name) for name in filenames if name))
+    if not unique_filenames:
+        return
+
+    cards = []
+    for filename in unique_filenames:
+        extension = os.path.splitext(filename)[1].lower().lstrip(".") or "file"
+        extension_label = extension.upper()
+        filepath = os.path.join(DOCUMENTS_DIR, filename)
+        size_label = format_file_size(os.path.getsize(filepath)) if os.path.exists(filepath) else "Local document"
+        safe_filename = html.escape(filename)
+        safe_extension = html.escape(extension)
+        safe_extension_label = html.escape(extension_label)
+        safe_size = html.escape(size_label)
+        cards.append(
+            f"""<div class="document-card">
+<div class="document-type {safe_extension}">{safe_extension_label}</div>
+<div class="document-details">
+  <div class="document-name" title="{safe_filename}">{safe_filename}</div>
+  <div class="document-meta">{safe_size} &middot; Available in this chat</div>
+</div>
+<div class="document-state">Ready</div>
+</div>"""
+        )
+
+    st.markdown(
+        '<div class="uploaded-documents" aria-label="Uploaded documents">'
+        '<div class="uploaded-documents-label">ATTACHED DOCUMENTS</div>'
+        + "".join(cards)
+        + "</div>",
+        unsafe_allow_html=True,
+    )
+
+
 def chat_title(messages: list[dict]) -> str:
     for message in messages:
         if message["role"] == "user" and message["content"].strip():
@@ -729,7 +891,6 @@ def process_uploaded_files(uploaded_files, rerun: bool = True) -> list[dict]:
                 indexed += len(batch)
                 progress.progress(indexed / len(chunks))
 
-            st.success("Document ready. You can ask questions about it now.")
             results.append({"filename": filename, "chunks": len(chunks), "ok": True})
         except Exception as exc:
             st.error(f"Failed to process {filename}: {exc}")
@@ -738,7 +899,8 @@ def process_uploaded_files(uploaded_files, rerun: bool = True) -> list[dict]:
         if index + 1 == len(uploaded_files):
             progress.progress(1.0)
 
-    status.write("Done.")
+    status.empty()
+    progress.empty()
     reset_uploader()
     if rerun:
         time.sleep(0.7)
@@ -787,6 +949,7 @@ with st.sidebar:
         st.session_state.messages = []
         st.session_state.chat_id = None
         st.session_state.last_upload_status = None
+        st.session_state.last_upload_signature = ()
         st.session_state.uploaded_in_chat = []
         st.session_state.search_all_toggle = True
         st.rerun()
@@ -887,18 +1050,25 @@ if uploaded_files:
             new_docs = [result["filename"] for result in ok_results]
             if "uploaded_in_chat" not in st.session_state:
                 st.session_state.uploaded_in_chat = []
-            st.session_state.uploaded_in_chat.extend(new_docs)
+            st.session_state.uploaded_in_chat = list(
+                dict.fromkeys(st.session_state.uploaded_in_chat + new_docs)
+            )
             
-            st.session_state.last_upload_status = "Document ready."
+            st.session_state.last_upload_status = "Ready to ask questions"
         reset_uploader()
         time.sleep(0.7)
         st.rerun()
 
 if st.session_state.last_upload_status:
     st.markdown(
-        f"<div class='upload-status'><strong>{html.escape(st.session_state.last_upload_status)}</strong> You can ask about it now.</div>",
+        "<div class='document-ready-notice'>"
+        "<span class='ready-check'>&#10003;</span>"
+        f"<strong>{html.escape(st.session_state.last_upload_status)}</strong>"
+        "</div>",
         unsafe_allow_html=True,
     )
+
+render_uploaded_document_cards(st.session_state.get("uploaded_in_chat", []))
 
 if runtime["foundry_ready"]:
     if "uploaded_in_chat" in st.session_state and st.session_state.uploaded_in_chat:
